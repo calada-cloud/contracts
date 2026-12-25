@@ -46,6 +46,14 @@ tags:
     description: What a team can use in all, for all its projects.
   - name: rules
     description: What the members of a team can create alone.
+  - name: platform
+    description: What Calada runs on.
+  - name: audit log
+    description: |
+      Every change asked for in Calada, whether it was allowed, refused (403 and 409) or failed (500 and
+      503). A change tried in the team of someone else answers `not_found`, and is written as `forbidden`.
+
+      Reading is not written, nor is what happens outside Calada: connections to a database, backups.
 
 paths:
   /session:
@@ -1006,6 +1014,279 @@ paths:
         default:
           $ref: '#/components/responses/Failure'
 
+  /platform:
+    get:
+      operationId: getPlatform
+      tags: [platform]
+      summary: Get the machines and the memory history
+      description: For the infra team.
+      responses:
+        '200':
+          description: The platform.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Platform'
+              example:
+                machines:
+                  - name: lame-1
+                    online: true
+                    capacity: {cpu: '32', memory: 96Gi, storage: 5000Gi}
+                    used: {cpu: '18', memory: 42Gi, storage: 1700Gi}
+                  - name: lame-2
+                    online: false
+                    capacity: {cpu: '32', memory: 96Gi, storage: 5000Gi}
+                    used: {cpu: '0', memory: '0', storage: '0'}
+                memoryHistory:
+                  - {at: '2026-12-24T00:00:00Z', used: 40Gi}
+                  - {at: '2026-12-25T00:00:00Z', used: 42Gi}
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Failure'
+
+  /audit-log:
+    get:
+      operationId: listAuditEntries
+      tags: [audit log]
+      summary: Read the audit log, the most recent entry first
+      description: |
+        For the infra team. Several values of one filter add up, different filters narrow down.
+
+        To follow the log live, ask for the first page again and stop at the first entry already received.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: from
+          in: query
+          description: Entries at or after this time.
+          schema:
+            $ref: '#/components/schemas/Moment'
+          example: '2026-12-24T09:00:00Z'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/OutcomeFilter'
+        - $ref: '#/components/parameters/ErrorFilter'
+        - $ref: '#/components/parameters/ActionFilter'
+        - $ref: '#/components/parameters/TeamFilter'
+        - $ref: '#/components/parameters/ActorFilter'
+        - $ref: '#/components/parameters/ResourceFilter'
+      responses:
+        '200':
+          description: A page of entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditPage'
+              example:
+                items:
+                  - id: evt_01jfy2m8r4
+                    at: '2026-12-25T08:48:03.120Z'
+                    actor: {id: tom.nguyen@example.org, name: Tom Nguyen}
+                    action: service.create
+                    outcome: refused
+                    team: {id: produit-web, name: Produit web}
+                    project: {id: boutique, name: Boutique}
+                    service: {kind: database, name: stats-db}
+                    beneficiary: null
+                    member: null
+                    changes:
+                      - {path: /resources/memory, before: null, after: 24Gi}
+                    error:
+                      code: maximum_exceeded
+                      details:
+                        maximum: {memory: 16Gi}
+                        requested: {memory: 24Gi}
+                  - id: evt_01jfx9d2k7
+                    at: '2026-12-24T15:10:08.004Z'
+                    actor: {id: samira.benali@example.org, name: Samira Benali}
+                    action: quota.update
+                    outcome: allowed
+                    team: {id: donnees, name: Données}
+                    project: null
+                    service: null
+                    beneficiary: null
+                    member: null
+                    changes:
+                      - {path: /limit/memory, before: 64Gi, after: 96Gi}
+                    error: null
+                nextCursor: MDFqZng5ZDJrNw
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Failure'
+
+  /audit-log/{entry}:
+    get:
+      operationId: getAuditEntry
+      tags: [audit log]
+      summary: Get one entry of the audit log
+      description: For the infra team.
+      parameters:
+        - name: entry
+          in: path
+          required: true
+          schema:
+            type: string
+          example: evt_01jfx7c5w1
+      responses:
+        '200':
+          description: The entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEntry'
+              example:
+                id: evt_01jfx7c5w1
+                at: '2026-12-24T13:22:41.900Z'
+                actor: {id: karim.haddad@example.org, name: Karim Haddad}
+                action: access.grant
+                outcome: allowed
+                team: {id: produit-web, name: Produit web}
+                project: {id: boutique, name: Boutique}
+                service: {kind: database, name: boutique-db}
+                beneficiary: {kind: Application, id: boutique-api, name: boutique-api}
+                member: null
+                changes:
+                  - {path: /role, before: read, after: write}
+                error: null
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Failure'
+
+  /audit-log-summary:
+    get:
+      operationId: summarizeAuditLog
+      tags: [audit log]
+      summary: Count the entries of a period
+      description: |
+        For the infra team. The filters are those of `listAuditEntries`.
+
+        With a `from` 24 hours ago, `facets.error` tells what was refused during the last day, and why.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: Entries at or after this time.
+          schema:
+            $ref: '#/components/schemas/Moment'
+          example: '2026-12-24T09:00:00Z'
+        - $ref: '#/components/parameters/To'
+        - name: parts
+          in: query
+          description: In how many equal parts the timeline cuts the period.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 48
+          example: 4
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/OutcomeFilter'
+        - $ref: '#/components/parameters/ErrorFilter'
+        - $ref: '#/components/parameters/ActionFilter'
+        - $ref: '#/components/parameters/TeamFilter'
+        - $ref: '#/components/parameters/ActorFilter'
+        - $ref: '#/components/parameters/ResourceFilter'
+      responses:
+        '200':
+          description: The counts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditSummary'
+              example:
+                from: '2026-12-24T09:00:00Z'
+                to: '2026-12-25T09:00:00Z'
+                total: {allowed: 9, refused: 2, failed: 1}
+                timeline:
+                  - {allowed: 4, refused: 1, failed: 0}
+                  - {allowed: 3, refused: 0, failed: 1}
+                  - {allowed: 0, refused: 0, failed: 0}
+                  - {allowed: 2, refused: 1, failed: 0}
+                facets:
+                  outcome:
+                    - {value: allowed, name: null, count: 9}
+                    - {value: refused, name: null, count: 2}
+                    - {value: failed, name: null, count: 1}
+                  error:
+                    - {value: forbidden, name: null, count: 1}
+                    - {value: maximum_exceeded, name: null, count: 1}
+                    - {value: unavailable, name: null, count: 1}
+                  action:
+                    - {value: service.create, name: null, count: 7}
+                    - {value: access.grant, name: null, count: 5}
+                  team:
+                    - {value: produit-web, name: Produit web, count: 10}
+                    - {value: donnees, name: Données, count: 2}
+                  actor:
+                    - {value: karim.haddad@example.org, name: Karim Haddad, count: 8}
+                    - {value: tom.nguyen@example.org, name: Tom Nguyen, count: 4}
+                  resource:
+                    - {value: boutique-db, name: boutique-db, count: 12}
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Failure'
+
+  /projects/{project}/audit-log:
+    parameters:
+      - $ref: '#/components/parameters/Project'
+    get:
+      operationId: listProjectAuditEntries
+      tags: [audit log]
+      summary: Read what changed in a project, the most recent first
+      description: For members. Only the changes that were made, without the refusals and the failures.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditPage'
+              example:
+                items:
+                  - id: evt_01jfx7c5w1
+                    at: '2026-12-24T13:22:41.900Z'
+                    actor: {id: karim.haddad@example.org, name: Karim Haddad}
+                    action: access.grant
+                    outcome: allowed
+                    team: {id: produit-web, name: Produit web}
+                    project: {id: boutique, name: Boutique}
+                    service: {kind: database, name: boutique-db}
+                    beneficiary: {kind: Application, id: boutique-api, name: boutique-api}
+                    member: null
+                    changes:
+                      - {path: /role, before: read, after: write}
+                    error: null
+                nextCursor: null
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Failure'
+
 components:
   securitySchemes:
     ferriskey:
@@ -1036,6 +1317,95 @@ components:
       schema:
         $ref: '#/components/schemas/Identifier'
       example: produit-web
+    Cursor:
+      name: cursor
+      in: query
+      description: |
+        The `nextCursor` of the previous page, sent with the same filters. New entries do not move the pages.
+      schema:
+        type: string
+      example: MDFqZng5ZDJrNw
+    Limit:
+      name: limit
+      in: query
+      description: The most entries in a page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 50
+      example: 50
+    To:
+      name: to
+      in: query
+      description: Entries before this time. Without it, now.
+      schema:
+        $ref: '#/components/schemas/Moment'
+      example: '2026-12-25T09:00:00Z'
+    Search:
+      name: search
+      in: query
+      description: |
+        Words that must all be in the actor, the action, the resource, the team or the identifier of the
+        entry, without regard to case or accents.
+      schema:
+        type: string
+        maxLength: 200
+      example: boutique
+    OutcomeFilter:
+      name: outcome
+      in: query
+      schema:
+        type: array
+        items:
+          $ref: '#/components/schemas/Outcome'
+      example: [refused, failed]
+    ErrorFilter:
+      name: error
+      in: query
+      description: Why the change was refused or failed.
+      schema:
+        type: array
+        items:
+          $ref: '#/components/schemas/ErrorCode'
+      example: [forbidden]
+    ActionFilter:
+      name: action
+      in: query
+      schema:
+        type: array
+        items:
+          $ref: '#/components/schemas/AuditAction'
+      example: [service.create]
+    TeamFilter:
+      name: team
+      in: query
+      description: Identifiers or names, without regard to case or accents.
+      schema:
+        type: array
+        items:
+          type: string
+      example: [Produit web]
+    ActorFilter:
+      name: actor
+      in: query
+      description: Identities or names, without regard to case or accents.
+      schema:
+        type: array
+        items:
+          type: string
+      example: [Tom Nguyen]
+    ResourceFilter:
+      name: resource
+      in: query
+      description: |
+        Names, without regard to case or accents. The resource of an entry is its service, or else its
+        project, or else its team.
+      schema:
+        type: array
+        items:
+          type: string
+      example: [boutique-db]
 
   responses:
     Services:
@@ -2139,3 +2509,242 @@ components:
           description: The name to display.
         role:
           $ref: '#/components/schemas/AccessRole'
+
+    Platform:
+      type: object
+      required: [machines, memoryHistory]
+      properties:
+        machines:
+          type: array
+          description: Sorted by name. A machine that is offline offers nothing.
+          items:
+            $ref: '#/components/schemas/Machine'
+        memoryHistory:
+          type: array
+          description: |
+            The memory reserved by the services, once a day at 00:00 UTC, oldest first. It covers 30 days at
+            most, and a day that was not recorded is missing.
+          items:
+            type: object
+            required: [at, used]
+            properties:
+              at:
+                $ref: '#/components/schemas/Moment'
+              used:
+                $ref: '#/components/schemas/MemoryTotal'
+    Machine:
+      type: object
+      required: [name, online, capacity, used]
+      properties:
+        name:
+          type: string
+        online:
+          type: boolean
+        capacity:
+          description: What it offers when it is online.
+          $ref: '#/components/schemas/ResourcesTotal'
+        used:
+          description: What the services reserve on it.
+          $ref: '#/components/schemas/ResourcesTotal'
+
+    AuditPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEntry'
+        nextCursor:
+          type: [string, 'null']
+          description: To get the next page. `null` on the last one.
+    AuditEntry:
+      type: object
+      required:
+        - id
+        - at
+        - actor
+        - action
+        - outcome
+        - team
+        - project
+        - service
+        - beneficiary
+        - member
+        - changes
+        - error
+      properties:
+        id:
+          type: string
+        at:
+          $ref: '#/components/schemas/Moment'
+        actor:
+          $ref: '#/components/schemas/Person'
+        action:
+          $ref: '#/components/schemas/AuditAction'
+        outcome:
+          $ref: '#/components/schemas/Outcome'
+        team:
+          description: '`null` when a team could not be created.'
+          oneOf:
+            - $ref: '#/components/schemas/TeamRef'
+            - type: 'null'
+        project:
+          description: '`null` when the change is about a team.'
+          oneOf:
+            - $ref: '#/components/schemas/ProjectRef'
+            - type: 'null'
+        service:
+          description: '`null` when the change is about a project or a team.'
+          oneOf:
+            - $ref: '#/components/schemas/ServiceRef'
+            - type: 'null'
+        beneficiary:
+          description: Set when an access is given or removed.
+          oneOf:
+            - $ref: '#/components/schemas/Beneficiary'
+            - type: 'null'
+        member:
+          description: Set when a member is added, changed or removed.
+          oneOf:
+            - $ref: '#/components/schemas/Person'
+            - type: 'null'
+        changes:
+          type: array
+          description: What changed, or what was asked for when the change was not made.
+          items:
+            $ref: '#/components/schemas/Change'
+        error:
+          description: Why the change was refused or failed.
+          oneOf:
+            - $ref: '#/components/schemas/AuditError'
+            - type: 'null'
+      if: {properties: {outcome: {const: allowed}}}
+      then: {properties: {error: {type: 'null'}}}
+      else: {properties: {error: {type: object}}}
+    AuditAction:
+      type: string
+      description: '`service.restore` creates a database from a backup.'
+      enum:
+        - service.create
+        - service.restore
+        - service.update
+        - service.delete
+        - service.recover
+        - access.grant
+        - access.revoke
+        - project.create
+        - team.create
+        - member.set
+        - member.remove
+        - quota.update
+        - rule.update
+    Outcome:
+      type: string
+      enum: [allowed, refused, failed]
+      description: '`refused`: Calada said no. `failed`: the change was allowed but could not be made.'
+    ServiceRef:
+      type: object
+      required: [kind, name]
+      properties:
+        kind:
+          $ref: '#/components/schemas/ServiceKind'
+        name:
+          $ref: '#/components/schemas/Identifier'
+    Beneficiary:
+      type: object
+      required: [kind, id, name]
+      properties:
+        kind:
+          $ref: '#/components/schemas/BeneficiaryKind'
+        id:
+          $ref: '#/components/schemas/BeneficiaryId'
+        name:
+          type: string
+          description: The name to display.
+    Change:
+      type: object
+      required: [path, before, after]
+      properties:
+        path:
+          type: string
+          description: The field of the request, as a JSON Pointer.
+        before:
+          $ref: '#/components/schemas/ChangedValue'
+        after:
+          $ref: '#/components/schemas/ChangedValue'
+    ChangedValue:
+      type: [string, number, boolean, 'null']
+      description: '`null` when there is no value.'
+    AuditError:
+      type: object
+      description: The same code and details as in the answer to the person, except for `not_found`.
+      required: [code, details]
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        details:
+          $ref: '#/components/schemas/ErrorDetails'
+    AuditSummary:
+      type: object
+      required: [from, to, total, timeline, facets]
+      properties:
+        from:
+          $ref: '#/components/schemas/Moment'
+        to:
+          $ref: '#/components/schemas/Moment'
+        total:
+          $ref: '#/components/schemas/OutcomeCount'
+        timeline:
+          type: array
+          description: The period cut in equal parts, oldest first.
+          items:
+            $ref: '#/components/schemas/OutcomeCount'
+        facets:
+          type: object
+          description: |
+            How many entries each value of a filter would keep. A filter does not change its own counts, so
+            that the other values stay offered. Every outcome is listed, and the 10 most frequent values of
+            the other filters.
+          required: [outcome, error, action, team, actor, resource]
+          properties:
+            outcome:
+              $ref: '#/components/schemas/Facet'
+            error:
+              $ref: '#/components/schemas/Facet'
+            action:
+              $ref: '#/components/schemas/Facet'
+            team:
+              $ref: '#/components/schemas/Facet'
+            actor:
+              $ref: '#/components/schemas/Facet'
+            resource:
+              $ref: '#/components/schemas/Facet'
+    OutcomeCount:
+      type: object
+      required: [allowed, refused, failed]
+      properties:
+        allowed:
+          type: integer
+          minimum: 0
+        refused:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+    Facet:
+      type: array
+      items:
+        type: object
+        required: [value, name, count]
+        properties:
+          value:
+            type: string
+            description: The value to send in the filter.
+          name:
+            type: [string, 'null']
+            description: The name to display. `null` when the value is a fixed word.
+          count:
+            type: integer
+            minimum: 0
