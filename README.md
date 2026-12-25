@@ -57,6 +57,42 @@ More examples are in [`examples/`](examples).
 
 The exact definitions are in [`common/service.yaml`](common/service.yaml).
 
+## Deleted services
+
+A deleted service leaves a [`DeletedService`](crds/deleted-service.yaml) in its project until its data is erased. It is the same resource for every kind of service, and only the operator of the service creates it.
+
+```yaml
+apiVersion: calada.cloud/v1alpha1
+kind: DeletedService
+metadata:
+  name: postgres-stats-db
+  namespace: boutique
+spec:
+  recover: false
+  deletedAt: "2026-12-22T14:05:31Z"
+  source:
+    kind: Postgres
+    name: stats-db
+    spec:
+      version: "17"
+      replicas: 1
+      resources: { cpu: "1", memory: 2Gi, storage: 20Gi }
+      deletion: { retainDays: 7 }
+status:
+  eraseAt: "2026-12-29T14:05:31Z"
+```
+
+1. Someone deletes the service. Before its resource disappears, the operator creates the `DeletedService` and stops the service: no connection, storage kept.
+2. The operator confirms the deadline in `status.eraseAt`. Until then the field is absent, and nobody else computes it.
+3. To get the service back, set `spec.recover` to `true`. The operator creates the service again from `source.spec`, with its data and without any access, then deletes the `DeletedService`.
+4. Otherwise, at `status.eraseAt`, the operator erases the data, then deletes the `DeletedService`.
+
+With `retainDays: 0`, the data is erased at once and there is no `DeletedService`.
+
+While a `DeletedService` exists, the operator refuses a new service of the same kind and name.
+
+`spec.deletedAt` and `spec.source` never change, and `spec.recover` never goes back to `false`. `source.spec` is the `spec` of the service without `access`. It holds no secret.
+
 ## API
 
 [`openapi/calada.yaml`](openapi/calada.yaml) describes the HTTP API, in OpenAPI 3.1. The console and the API are written from it, separately.
@@ -73,7 +109,7 @@ It uses the words of the people who create services, not those of the platform: 
 
 ## Checks
 
-Check that every CRD follows `common/service.yaml`. This needs Python 3 and PyYAML:
+Check that the CRD of every service follows `common/service.yaml`. This needs Python 3 and PyYAML:
 
 ```sh
 python3 scripts/check.py
