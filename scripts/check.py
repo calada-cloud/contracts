@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Checks that every CRD follows common/service.yaml. Needs PyYAML."""
+"""Checks that the CRD of every service follows common/service.yaml. Needs PyYAML."""
 import pathlib
 import sys
 
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+NOT_SERVICES = {"DeletedService"}
 
 
-def problems(path: pathlib.Path, common: dict) -> list[str]:
-    crd = yaml.safe_load(path.read_text())
+def problems(crd: dict, common: dict) -> list[str]:
     found = []
     if not crd["metadata"].get("labels", {}).get("calada.cloud/service"):
         found.append("label calada.cloud/service is missing")
@@ -37,7 +37,12 @@ def main() -> int:
     common = yaml.safe_load((ROOT / "common/service.yaml").read_text())
     failed = False
     for path in sorted((ROOT / "crds").glob("*.yaml")):
-        found = problems(path, common)
+        crd = yaml.safe_load(path.read_text())
+        kind = crd["spec"]["names"]["kind"]
+        if kind in NOT_SERVICES:
+            print(f"skip {path.relative_to(ROOT)}: {kind} is not a service, not checked against common/service.yaml")
+            continue
+        found = problems(crd, common)
         failed |= bool(found)
         print(f"{'FAIL' if found else 'ok  '} {path.relative_to(ROOT)}")
         for problem in found:
