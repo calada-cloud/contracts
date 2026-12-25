@@ -55,6 +55,8 @@ tags:
 
       Reading is not written, nor is what happens outside Calada: connections to a database, backups.
 
+      Entries are kept for one year, then erased.
+
 paths:
   /session:
     get:
