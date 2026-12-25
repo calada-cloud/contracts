@@ -1,0 +1,15 @@
+# Creates a copy of boutique-db as it was on that night. boutique-db is untouched.
+apiVersion: calada.cloud/v1alpha1
+kind: Postgres
+metadata:
+  name: boutique-db-copy
+  namespace: boutique
+spec:
+  version: "18"
+  resources:
+    cpu: "2"
+    memory: 4Gi
+    storage: 50Gi
+  restoreFrom:
+    name: boutique-db
+    at: "2026-12-24T03:30:00Z"

@@ -1,0 +1,116 @@
+# Fields every Calada service shares. A CRD must copy these blocks exactly:
+# scripts/check.py fails when a CRD drifts from this file.
+required:
+  spec: [resources]
+  status: [conditions, observedGeneration, endpoint, usage]
+
+spec:
+  resources:
+    type: object
+    description: What the service reserves. This is what counts against the project quota.
+    required: [cpu, memory, storage]
+    properties:
+      cpu:
+        type: string
+        maxLength: 16
+        pattern: '^([0-9]+m|[0-9]+(\.[0-9]{1,3})?)$'
+        description: CPU cores, for example "2" or "500m".
+      memory:
+        type: string
+        maxLength: 16
+        pattern: '^[1-9][0-9]*(Mi|Gi|Ti)$'
+        description: Memory, for example "4Gi".
+      storage:
+        type: string
+        maxLength: 16
+        pattern: '^[1-9][0-9]*(Mi|Gi|Ti)$'
+        description: Disk, for example "50Gi". It can grow but never shrink.
+        x-kubernetes-validations:
+          - rule: quantity(self).compareTo(quantity(oldSelf)) >= 0
+            message: storage can grow but never shrink
+  access:
+    type: array
+    maxItems: 100
+    description: Who can use the service. Nobody has access unless listed here.
+    x-kubernetes-list-type: map
+    x-kubernetes-list-map-keys: [kind, name]
+    items:
+      type: object
+      required: [kind, name, role]
+      properties:
+        kind:
+          type: string
+          enum: [User, Group, Application, Agent]
+        name:
+          type: string
+          minLength: 1
+          maxLength: 253
+        role:
+          type: string
+          enum: [read, write, admin]
+  deletion:
+    type: object
+    default: {}
+    description: What happens to the data when the service is deleted.
+    properties:
+      retainDays:
+        type: integer
+        minimum: 0
+        maximum: 90
+        default: 7
+        description: Days during which a deleted service can still be recovered.
+
+status:
+  observedGeneration:
+    type: integer
+    format: int64
+  conditions:
+    type: array
+    maxItems: 16
+    x-kubernetes-list-type: map
+    x-kubernetes-list-map-keys: [type]
+    items:
+      type: object
+      required: [type, status, lastTransitionTime, reason, message]
+      properties:
+        type:
+          type: string
+          maxLength: 316
+        status:
+          type: string
+          enum: ["True", "False", Unknown]
+        observedGeneration:
+          type: integer
+          format: int64
+        lastTransitionTime:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        message:
+          type: string
+          maxLength: 32768
+  endpoint:
+    type: object
+    description: Where to reach the service from inside the platform. Never holds a secret.
+    properties:
+      host:
+        type: string
+      port:
+        type: integer
+        format: int32
+  usage:
+    type: object
+    description: What the service really uses, as last measured.
+    properties:
+      cpu:
+        type: string
+      memory:
+        type: string
+      storage:
+        type: string
+      measuredAt:
+        type: string
+        format: date-time
