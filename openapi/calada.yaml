@@ -723,12 +723,7 @@ paths:
   /teams/{team}/members/{person}:
     parameters:
       - $ref: '#/components/parameters/Team'
-      - name: person
-        in: path
-        required: true
-        schema:
-          $ref: '#/components/schemas/PersonId'
-        example: tom.nguyen@example.org
+      - $ref: '#/components/parameters/Person'
     put:
       operationId: setMember
       tags: [teams]
@@ -773,6 +768,38 @@ paths:
       responses:
         '204':
           description: The person is not in the team.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/LastOwner'
+        default:
+          $ref: '#/components/responses/Failure'
+
+  /organizations/{organization}/members/{person}:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Person'
+    delete:
+      operationId: removeOrganizationMember
+      tags: [teams]
+      summary: Remove a person from an organization
+      description: |
+        For the infra team. The person leaves every team of the organization.
+
+        They also lose every access they were given by name on the services of its projects, unlike with
+        `removeMember`: someone who leaves the organization no longer reaches its services. The accesses of
+        their groups do not change.
+
+        Removing someone who is in none of its teams succeeds, and still removes these accesses.
+
+        When the person is the only owner of one of the teams, nothing changes.
+      responses:
+        '204':
+          description: The person is in no team of the organization, and has no access of their own on its services.
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -1319,6 +1346,20 @@ components:
       schema:
         $ref: '#/components/schemas/Identifier'
       example: produit-web
+    Organization:
+      name: organization
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Identifier'
+      example: exemple
+    Person:
+      name: person
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/PersonId'
+      example: tom.nguyen@example.org
     Cursor:
       name: cursor
       in: query
