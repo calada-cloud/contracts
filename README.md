@@ -57,6 +57,12 @@ More examples are in [`examples/`](examples).
 
 The exact definitions are in [`common/service.yaml`](common/service.yaml).
 
+## API
+
+[`openapi/calada.yaml`](openapi/calada.yaml) describes the HTTP API, in OpenAPI 3.1. The console and the API are written from it, separately.
+
+It uses the words of the people who create services, not those of the platform: a CRD says `replicas` where the API says `copies`. Quantities, roles and limits are the same in both.
+
 ## Rules
 
 1. **A project is a namespace.** A service belongs to exactly one project.
@@ -71,6 +77,13 @@ Check that every CRD follows `common/service.yaml`. This needs Python 3 and PyYA
 
 ```sh
 python3 scripts/check.py
+```
+
+Check the API description, its examples, and that its formats are those of the services:
+
+```sh
+pip install -r scripts/requirements.txt
+python3 scripts/check_openapi.py
 ```
 
 Apply the examples, then check that the API rejects what the contract forbids. This needs `kubectl`:

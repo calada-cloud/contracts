@@ -10,7 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: pip install pyyaml
+      - run: pip install -r scripts/requirements.txt
       - run: python3 scripts/check.py
+      - run: python3 scripts/check_openapi.py
       - uses: helm/kind-action@v1
       - run: ./tests/run.sh
