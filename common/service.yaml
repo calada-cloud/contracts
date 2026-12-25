@@ -7,7 +7,7 @@ required:
 spec:
   resources:
     type: object
-    description: What the service reserves. This is what counts against the project quota.
+    description: What the service reserves. This is what counts against the team quota.
     required: [cpu, memory, storage]
     properties:
       cpu:

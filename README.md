@@ -48,7 +48,7 @@ More examples are in [`examples/`](examples).
 
 | Field | Purpose | Required |
 |---|---|---|
-| `spec.resources` | What is reserved and counted against the project quota | Yes |
+| `spec.resources` | What is reserved and counted against the team quota | Yes |
 | `spec.access` | Who has access, and with which role. An empty list means nobody | If users or apps connect to the service |
 | `spec.deletion` | How long deleted data can be recovered | If the service holds data |
 | `status.conditions` | State, in the standard Kubernetes format. `Ready` is always present | Yes |
