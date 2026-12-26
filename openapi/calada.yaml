@@ -46,6 +46,9 @@ tags:
     description: What can be created.
   - name: organizations
     description: Projects, teams and members, with a quota.
+  - name: invitations
+    description: |
+      How a person joins an organization. Calada sends no email: whoever invites gives them a link.
   - name: projects
     description: A project belongs to one organization and contains services.
   - name: services
@@ -90,6 +93,7 @@ paths:
               example:
                 person: {id: lea.martin@example.org, name: Léa Martin}
                 infra: false
+                email: {address: lea.martin@example.org, verified: true}
         '401':
           $ref: '#/components/responses/Unauthenticated'
         default:
@@ -770,7 +774,7 @@ paths:
       description: The infra team gets every organization.
       responses:
         '200':
-          description: The organizations, sorted by name. Empty when nobody has added the person yet.
+          description: The organizations, sorted by name. Empty until the person accepts an invitation.
           content:
             application/json:
               schema:
@@ -885,8 +889,8 @@ paths:
       tags: [organizations]
       summary: Delete an organization that has no project left
       description: |
-        For the infra team. It cannot be recovered. Its teams are deleted with it, its quota goes back to the
-        platform, and its audit log stays readable by the infra team.
+        For the infra team. It cannot be recovered. Its teams and its invitations are deleted with it, its
+        quota goes back to the platform, and its audit log stays readable by the infra team.
       responses:
         '204':
           description: The organization does not exist any more.
@@ -955,11 +959,12 @@ paths:
     put:
       operationId: setOrganizationMember
       tags: [organizations]
-      summary: Add a member to an organization, or change their role
+      summary: Change the role of a member
       description: |
         For owners, except on themselves: they would lock themselves out.
 
-        This opens no project to a `member`: give them a role with `setProjectPerson`, or add them to a team.
+        Someone who is not in the organization answers `not_found`, whether they use Calada or not: invite them
+        with `createInvitation`.
       requestBody:
         required: true
         content:
@@ -1007,6 +1012,193 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Failure'
+
+  /organizations/{organization}/invitations:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+    get:
+      operationId: listOrganizationInvitations
+      tags: [invitations]
+      summary: List the invitations that wait for an answer
+      description: For owners.
+      responses:
+        '200':
+          description: The invitations, the most recent first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Invitation'
+              example:
+                items:
+                  - id: 01jfy5q2w8k3v7m1x9r4t6b0dz
+                    email: ines.morel@example.org
+                    role: member
+                    invitedBy: {id: karim.haddad@example.org, name: Karim Haddad}
+                    createdAt: '2026-12-25T09:12:00Z'
+                    expiresAt: '2027-01-01T09:12:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Failure'
+    post:
+      operationId: createInvitation
+      tags: [invitations]
+      summary: Invite somebody to an organization
+      description: |
+        For owners. The person joins with this role once they accept, and has 7 days to do so. An invitation
+        that already waits for the same address in this organization is replaced.
+
+        The answer is the same whether the address has an account or not. Without one, the invitation waits
+        until an administrator creates it in FerrisKey.
+
+        This opens no project to a `member`: once they have joined, give them a role with `setProjectPerson`,
+        or add them to a team.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInvitation'
+            example:
+              email: ines.morel@example.org
+              role: member
+      responses:
+        '201':
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+              example:
+                id: 01jfy5q2w8k3v7m1x9r4t6b0dz
+                email: ines.morel@example.org
+                role: member
+                invitedBy: {id: karim.haddad@example.org, name: Karim Haddad}
+                createdAt: '2026-12-25T09:12:00Z'
+                expiresAt: '2027-01-01T09:12:00Z'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Failure'
+
+  /organizations/{organization}/invitations/{invitation}:
+    parameters:
+      - $ref: '#/components/parameters/Organization'
+      - $ref: '#/components/parameters/Invitation'
+    delete:
+      operationId: cancelInvitation
+      tags: [invitations]
+      summary: Cancel an invitation
+      description: |
+        For owners. Cancelling an invitation that no longer waits succeeds, and changes nothing: remove
+        someone who has accepted with `removeOrganizationMember`.
+      responses:
+        '204':
+          description: The invitation can no longer be accepted.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Failure'
+
+  /invitations:
+    get:
+      operationId: listInvitations
+      tags: [invitations]
+      summary: List the invitations of the person who is signed in
+      description: |
+        Those that wait for the address of the person. Empty when FerrisKey has not verified this address: see
+        `email` in `getSession`.
+      responses:
+        '200':
+          description: The invitations, the most recent first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReceivedInvitation'
+              example:
+                items:
+                  - id: 01jfy5q2w8k3v7m1x9r4t6b0dz
+                    organization: {id: exemple, name: Exemple}
+                    role: member
+                    invitedBy: {id: karim.haddad@example.org, name: Karim Haddad}
+                    expiresAt: '2027-01-01T09:12:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        default:
+          $ref: '#/components/responses/Failure'
+
+  /invitations/{invitation}/accept:
+    parameters:
+      - $ref: '#/components/parameters/Invitation'
+    post:
+      operationId: acceptInvitation
+      tags: [invitations]
+      summary: Accept an invitation
+      description: |
+        For the person invited. An invitation for another address, or that no longer waits, answers
+        `not_found`.
+
+        Someone who is already in the organization keeps their role when it is higher.
+      responses:
+        '200':
+          description: The organization, with the role the person now has.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+              example: {id: exemple, name: Exemple, role: member}
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Failure'
+
+  /invitations/{invitation}/decline:
+    parameters:
+      - $ref: '#/components/parameters/Invitation'
+    post:
+      operationId: declineInvitation
+      tags: [invitations]
+      summary: Decline an invitation
+      description: |
+        For the person invited. An invitation for another address, or that no longer waits, answers
+        `not_found`.
+      responses:
+        '204':
+          description: The invitation can no longer be accepted.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/NotFound'
         default:
@@ -1153,47 +1345,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        default:
-          $ref: '#/components/responses/Failure'
-
-  /people:
-    get:
-      operationId: listPeople
-      tags: [organizations]
-      summary: Find a person to add to an organization
-      description: |
-        For the owners of an organization. A person appears after they have signed in to Calada once.
-      parameters:
-        - name: search
-          in: query
-          description: Part of the name or of the identity, without regard to case or accents.
-          schema:
-            type: string
-            maxLength: 100
-          example: lea
-      responses:
-        '200':
-          description: The first 50 people, sorted by name.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    maxItems: 50
-                    items:
-                      $ref: '#/components/schemas/Person'
-              example:
-                items:
-                  - {id: lea.martin@example.org, name: Léa Martin}
-        '400':
-          $ref: '#/components/responses/InvalidRequest'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Failure'
 
@@ -1889,6 +2040,16 @@ components:
       schema:
         $ref: '#/components/schemas/PersonId'
       example: tom.nguyen@example.org
+    Invitation:
+      name: invitation
+      in: path
+      required: true
+      description: It is not a secret. Only the address that was invited can use it.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 64
+      example: 01jfy5q2w8k3v7m1x9r4t6b0dz
     Cursor:
       name: cursor
       in: query
@@ -2492,13 +2653,34 @@ components:
           type: string
     Session:
       type: object
-      required: [person, infra]
+      required: [person, infra, email]
       properties:
         person:
           $ref: '#/components/schemas/Person'
         infra:
           type: boolean
           description: Whether the person is in the infra team.
+        email:
+          description: |
+            The address of the FerrisKey account. `null` when it has none. The person only receives the
+            invitations for this address, once it is verified.
+          oneOf:
+            - $ref: '#/components/schemas/AccountEmail'
+            - type: 'null'
+    AccountEmail:
+      type: object
+      required: [address, verified]
+      properties:
+        address:
+          type: string
+        verified:
+          type: boolean
+          description: Whether FerrisKey has verified that the address is the one of the person.
+    EmailAddress:
+      type: string
+      format: email
+      maxLength: 254
+      description: Compared without regard to case.
     Role:
       type: string
       enum: [owner, developer, viewer]
@@ -2573,6 +2755,45 @@ components:
           $ref: '#/components/schemas/Person'
         role:
           $ref: '#/components/schemas/OrganizationRole'
+    CreateInvitation:
+      type: object
+      additionalProperties: false
+      required: [email, role]
+      properties:
+        email:
+          $ref: '#/components/schemas/EmailAddress'
+        role:
+          $ref: '#/components/schemas/OrganizationRole'
+    Invitation:
+      type: object
+      required: [id, email, role, invitedBy, createdAt, expiresAt]
+      properties:
+        id:
+          type: string
+        email:
+          $ref: '#/components/schemas/EmailAddress'
+        role:
+          $ref: '#/components/schemas/OrganizationRole'
+        invitedBy:
+          $ref: '#/components/schemas/Person'
+        createdAt:
+          $ref: '#/components/schemas/Moment'
+        expiresAt:
+          $ref: '#/components/schemas/Moment'
+    ReceivedInvitation:
+      type: object
+      required: [id, organization, role, invitedBy, expiresAt]
+      properties:
+        id:
+          type: string
+        organization:
+          $ref: '#/components/schemas/OrganizationRef'
+        role:
+          $ref: '#/components/schemas/OrganizationRole'
+        invitedBy:
+          $ref: '#/components/schemas/Person'
+        expiresAt:
+          $ref: '#/components/schemas/Moment'
     Project:
       type: object
       required: [id, name, organization, role]
@@ -3442,6 +3663,10 @@ components:
         the role of a team or a person on a project. Whoever creates a project only gets the `project.create`
         entry.
 
+        For the invitations, `changes` has the address in `/email` and the role in `/role`. Whoever accepts only
+        gets the `invitation.accept` entry, and `organization_member.set` is a change of role. An answer to an
+        invitation that does not exist for the person is not written.
+
         For someone who leaves an organization, each team they leave also gets a `member.remove` entry, each
         role they lose a `project_role.remove` entry, and each access they lose an `access.revoke` entry. For
         a deleted team, each role it had gets a `project_role.remove` entry.
@@ -3460,6 +3685,10 @@ components:
         - organization.create
         - organization.update
         - organization.delete
+        - invitation.create
+        - invitation.cancel
+        - invitation.accept
+        - invitation.decline
         - organization_member.set
         - organization_member.remove
         - organization_quota.update
