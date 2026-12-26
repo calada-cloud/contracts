@@ -52,7 +52,8 @@ More examples are in [`examples/`](examples).
 | `spec.access` | Who has access, and with which role. An empty list means nobody | If users or apps connect to the service |
 | `spec.deletion` | How long deleted data can be recovered | If the service holds data |
 | `status.conditions` | State, in the standard Kubernetes format. `Ready` is always present | Yes |
-| `status.endpoint` | Address of the service. Never contains a secret | Yes |
+| `status.endpoint` | Address of the service inside the platform. Never contains a secret | Yes |
+| `status.externalEndpoint` | Address of the service outside the platform. Never contains a secret | If the service can be reached from there |
 | `status.usage` | What is actually consumed | Yes |
 
 The exact definitions are in [`common/service.yaml`](common/service.yaml).
