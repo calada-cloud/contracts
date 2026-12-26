@@ -48,7 +48,7 @@ More examples are in [`examples/`](examples).
 
 | Field | Purpose | Required |
 |---|---|---|
-| `spec.resources` | What is reserved and counted against the team quota | Yes |
+| `spec.resources` | What is reserved and counted against the quota of the project | Yes |
 | `spec.access` | Who has access, and with which role. An empty list means nobody | If users or apps connect to the service |
 | `spec.deletion` | How long deleted data can be recovered | If the service holds data |
 | `status.conditions` | State, in the standard Kubernetes format. `Ready` is always present | Yes |
@@ -99,6 +99,14 @@ While a `DeletedService` exists, the operator refuses a new service of the same 
 [`openapi/calada.yaml`](openapi/calada.yaml) describes the HTTP API, in OpenAPI 3.1. The console and the API are written from it, separately.
 
 It uses the words of the people who create services, not those of the platform: a CRD says `replicas` where the API says `copies`. Quantities, roles and limits are the same in both.
+
+Who can do what comes from the project:
+
+- An organization has members, teams, projects and a quota.
+- A project belongs to one organization. It has its own share of the quota, and gives a role, `owner`, `developer` or `viewer`, to people and to teams.
+- A team is only a group of people.
+- The owners of an organization are owners of all its projects.
+- A role on a project does not give the data of its services. `spec.access` does.
 
 ## Rules
 
