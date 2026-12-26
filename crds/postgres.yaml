@@ -80,7 +80,7 @@ spec:
                   description: Number of copies. Use 2 or more to survive the loss of a machine.
                 resources:
                   type: object
-                  description: What the service reserves. This is what counts against the team quota.
+                  description: What the service reserves. This is what counts against the quota of the project.
                   required:
                     - cpu
                     - memory
